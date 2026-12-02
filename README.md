@@ -24,21 +24,49 @@ Abra [o simulador local](http://127.0.0.1:8000/) em um navegador com WebGL 2. O 
 
 ## Protótipo de irrigação validado em simulação
 
-O [circuito no Wokwi](https://wokwi.com/projects/481787714825641985) usa ESP32 e MicroPython, com potenciômetros para umidade e nível, servos para as válvulas A e B, e um relé com LED para representar a bomba. O [tutorial em PDF](relatorios/tutorial-irrigacao-fazenda-alto.pdf) mostra a montagem por pino e os testes.
+O [circuito no Wokwi](https://wokwi.com/projects/481787714825641985) usa ESP32 e MicroPython, com potenciômetros para umidade e nível, servos para as válvulas A e B, e um relé com LED para representar a bomba. O [tutorial em PDF](relatorios/tutorial-irrigacao-fazenda-alto.pdf) mostra a montagem por pino e os testes. Veja também os diagramas [do circuito completo](relatorios/diagrama-irrigacao-completo.png) e [do ESP32](relatorios/diagrama-irrigacao-esp32.png).
 
 Na maquete, selecione **Talhão A** e reduza a umidade para **25%** com o reservatório acima de **20%**. O controlador abre a válvula e liga a bomba. Os aspersores aplicam água na cena, a umidade simulada sobe e o nível do reservatório baixa. A irrigação termina ao chegar a **40%**. O talhão C segue de sequeiro.
 
 O servidor Python executa o [mesmo firmware](prototipos/irrigacao/main.py) com periféricos virtuais locais. A maquete e o Wokwi podem rodar separadamente. A validação cobriu a seleção dos dois talhões, o bloqueio por reservatório baixo, a parada travada e o rearme. Os limites e a resposta do solo são parâmetros de demonstração.
 
-## Próximo passo · Monitoramento de máquinas em Python
+## Aplicativo da fazenda em Python
 
-**Em desenvolvimento.** Estamos construindo um sistema Python para acompanhar as máquinas usadas na produção, da semeadura ao transporte dos grãos. A primeira versão registra ordens de trabalho, aceites, telemetria e conclusão de operações de equipamentos simulados, como plantadeira, colhedora e carreta graneleira.
+Com o servidor acima em execução, abra o [painel local](http://127.0.0.1:8000/painel).
 
-O objetivo desta etapa é permitir que o produtor acompanhe o andamento das operações por talhão, identifique esperas e reúna dados de área trabalhada, tempo e carga transportada. A comunicação com máquinas reais será avaliada após a validação do fluxo simulado.
+| Área | O que testar |
+| --- | --- |
+| [Clima e talhões](http://127.0.0.1:8000/painel) | Veja previsão regional para Botucatu, umidade simulada dos talhões A e B, culturas e opções de rotação. |
+| [Plantio](http://127.0.0.1:8000/painel#plantio) | Abasteça a semeadora e plante os 4 ha do talhão A. Confira as baixas de sementes e diesel. |
+| [Estoque de insumos](http://127.0.0.1:8000/estoque) | Registre entrada, retirada e contagem física. Confira alertas e histórico. O SQLite preserva os dados ao reiniciar. |
+| [Máquinas e colheita](http://127.0.0.1:8000/monitoramento.html) | Avance pelos eventos simulados e compare peso colhido, entregas e tempo de espera. |
+| [Análises de solo](http://127.0.0.1:8000/solo) | Abra os relatórios e veja diagnóstico, melhorias, janelas de manejo e reavaliação por talhão. |
+| [Exportação para Power BI](http://127.0.0.1:8000/painel/power-bi.csv) | Baixe o CSV da visão geral e importe em um relatório do Power BI. |
+
+O GitHub Pages oferece a maquete 3D. Para acessar as telas, os simuladores Python e o SQLite, rode o servidor local. A previsão regional depende de internet. Dados de estoque, campo e máquinas são simulados. As decisões agronômicas exigem validação no campo.
+
+```mermaid
+flowchart LR
+    I["Irrigação · firmware MicroPython"] --> P["Painel Python"]
+    M["Plantio e máquinas · simulação Python"] --> P
+    E["Estoque · SQLite"] --> P
+    S["Solo · relatórios e plano por talhão"] --> P
+    C["Clima regional · Open-Meteo"] --> P
+    P --> X["HTML e CSV"]
+```
+
+Para executar o cenário de máquinas no terminal e rodar a suíte de testes:
+
+```sh
+python3 -m prototipos.maquinas --seed 42
+python3 -m unittest discover -s tests -v
+```
+
+**Teste de referência.** Em uma base nova, registre a chegada de 10 kg de sementes no estoque e abasteça a semeadora. Confira 37 kg no depósito e 60 kg a bordo. O histórico e os saldos permanecem após reiniciar.
 
 ## Relatórios simulados de solo
 
-Os três relatórios são exercícios com dados fictícios. A avaliação visual usa a escala VESS. O laudo químico segue as unidades de referência do IAC.
+Os relatórios são exercícios com dados fictícios. A avaliação visual usa a escala VESS. O laudo químico segue as unidades de referência do IAC.
 
 | Relatório | Conteúdo |
 | --- | --- |

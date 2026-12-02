@@ -109,3 +109,10 @@ h2 { font-size: 1rem; margin-bottom: .45rem; }
 #irrigacao input { display: block; width: 100%; margin: .25rem 0; accent-color: #b7cb88; }
 .acoes-irrigacao { display: flex; flex-wrap: wrap; gap: .45rem; }
 .acoes-irrigacao [data-acao="parar"] { background: #693632; }
+
+.atalho-monitoramento {
+  margin-left: auto;
+  color: #e8eddc;
+  text-underline-offset: .2em;
+  font-size: .9rem;
+}

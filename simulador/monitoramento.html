@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fazenda Alto · Monitoramento da colheita</title>
+  <link rel="stylesheet" href="./monitoramento.css">
+  <script type="module" src="./monitoramento.js"></script>
+</head>
+<body>
+  <header class="cabecalho">
+    <div class="envoltorio barra">
+      <a class="marca" href="./" aria-label="Fazenda Alto, voltar à maquete"><span aria-hidden="true">FA</span> Fazenda Alto</a>
+      <a class="voltar" href="/painel">Painel da fazenda <span aria-hidden="true">↗</span></a>
+    </div>
+  </header>
+  <main class="envoltorio">
+    <h1>Monitoramento da colheita</h1>
+    <p class="subtitulo" id="cenario"></p>
+
+    <p id="carregamento" role="status">Carregando os registros da simulação…</p>
+    <button id="tentar" type="button" hidden>Tentar novamente</button>
+
+    <section id="painel" aria-label="Reprodução da colheita" hidden>
+      <dl class="metricas">
+        <div><dt>Milho colhido</dt><dd id="colhido">0 kg</dd></div>
+        <div><dt>Recebido no armazém</dt><dd id="armazenado">0 kg</dd></div>
+        <div class="espera"><dt>Espera pela carreta</dt><dd id="espera">0 min</dd></div>
+        <div><dt>Viagens concluídas</dt><dd id="viagens">0</dd></div>
+      </dl>
+
+      <article id="evento" class="evento">
+        <div class="evento-cabecalho">
+          <span id="tipo" class="tipo"></span>
+          <p id="tempo" class="tempo"></p>
+        </div>
+        <h2 id="maquina"></h2>
+        <p id="descricao"></p>
+      </article>
+
+      <section class="reproducao" aria-labelledby="titulo-reproducao">
+        <div class="reproducao-cabecalho">
+          <h2 id="titulo-reproducao">Linha do tempo</h2>
+          <p id="progresso"></p>
+        </div>
+        <input id="linha" type="range" min="0" max="0" value="0" aria-label="Etapa da colheita" aria-describedby="progresso">
+        <div class="acoes">
+          <button id="anterior" type="button">Anterior</button>
+          <button id="reproduzir" class="primario" type="button">Reproduzir</button>
+          <button id="proxima" type="button">Próxima</button>
+        </div>
+      </section>
+      <p id="anuncio" class="somente-leitor" role="status"></p>
+    </section>
+  </main>
+</body>
+</html>

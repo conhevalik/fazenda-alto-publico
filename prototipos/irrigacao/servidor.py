@@ -2,12 +2,26 @@
 
 import builtins
 import json
+import os
 from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Event, Lock, Thread
 from time import monotonic
 from types import SimpleNamespace
+from urllib.parse import parse_qs
+from uuid import uuid4
+
+from prototipos.maquinas.monitoramento import montar_monitoramento
+from prototipos.maquinas.plantio import PlantioPersistente
+from prototipos.painel.clima import ClimaRegional
+from prototipos.painel.dados import montar_painel
+from prototipos.painel.estoque import Estoque
+from prototipos.painel.exportacao import exportar_csv
+from prototipos.painel.interface import renderizar
+from prototipos.painel.interface_estoque import renderizar_estoque
+from prototipos.painel.interface_solo import renderizar_solo
+from prototipos.painel.solo import RELATORIOS, TALHOES_SOLO
 
 
 FIRMWARE = Path(__file__).with_name("main.py")
@@ -160,28 +174,135 @@ class Irrigacao:
 
 def servir():
     irrigacao = Irrigacao()
+    monitoramento = montar_monitoramento()
+    clima_regional = ClimaRegional()
+    dados_locais = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share")
+    arquivo_estoque = Path(os.environ.get("FAZENDA_ALTO_ESTOQUE_DB") or dados_locais / "fazenda-alto" / "estoque.sqlite3")
+    arquivo_estoque.parent.mkdir(parents=True, exist_ok=True)
+    estoque = Estoque(arquivo_estoque)
+    plantio = PlantioPersistente(estoque)
+    raiz = MAQUETE.parent
+    relatorios_solo = {}
+    for arquivo, _, _ in RELATORIOS:
+        caminho = raiz / arquivo
+        relatorios_solo[f"/solo/relatorios/{arquivo}"] = (
+            caminho if caminho.is_file() else raiz / "relatorios" / arquivo
+        )
 
     class Handler(SimpleHTTPRequestHandler):
         def __init__(self, *args, **kwargs):
             super().__init__(*args, directory=str(MAQUETE), **kwargs)
 
-        def resposta_json(self, conteudo, codigo=HTTPStatus.OK):
-            dados = json.dumps(conteudo).encode()
+        def responder(self, dados, tipo, codigo=HTTPStatus.OK, *, nome=None):
             self.send_response(codigo)
-            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Type", tipo)
             self.send_header("Cache-Control", "no-store")
             self.send_header("Content-Length", str(len(dados)))
+            if nome:
+                self.send_header("Content-Disposition", f'attachment; filename="{nome}"')
             self.end_headers()
             self.wfile.write(dados)
 
+        def resposta_json(self, conteudo, codigo=HTTPStatus.OK):
+            self.responder(json.dumps(conteudo).encode(), "application/json; charset=utf-8", codigo)
+
+        def responder_painel(self, erro_plantio=None):
+            with irrigacao.lock:
+                estado = dict(irrigacao.estado)
+            painel = montar_painel(estado, monitoramento, plantio.retrato())
+            clima = clima_regional.consultar()
+            if self.path == "/painel/power-bi.csv":
+                return self.responder(
+                    exportar_csv(painel, clima), "text/csv; charset=utf-8",
+                    nome="fazenda-alto-power-bi.csv",
+                )
+            return self.responder(
+                renderizar(painel, clima, erro_plantio=erro_plantio).encode("utf-8"),
+                "text/html; charset=utf-8",
+                HTTPStatus.BAD_REQUEST if erro_plantio else HTTPStatus.OK,
+            )
+
+        def responder_estoque(self, erro=None, campos=None):
+            pagina = renderizar_estoque(estoque.retrato(), uuid4().hex, erro, campos=campos)
+            return self.responder(
+                pagina.encode("utf-8"), "text/html; charset=utf-8",
+                HTTPStatus.BAD_REQUEST if erro else HTTPStatus.OK,
+            )
+
         def do_GET(self):
+            if self.path == "/solo":
+                return self.responder(
+                    renderizar_solo(TALHOES_SOLO, RELATORIOS).encode("utf-8"),
+                    "text/html; charset=utf-8",
+                )
+            if self.path.startswith("/solo/relatorios/"):
+                arquivo = relatorios_solo.get(self.path)
+                if arquivo is None or not arquivo.is_file():
+                    return self.send_error(HTTPStatus.NOT_FOUND)
+                return self.responder(arquivo.read_bytes(), "image/png")
+            if self.path == "/estoque":
+                return self.responder_estoque()
+            if self.path in ("/painel", "/painel/power-bi.csv"):
+                return self.responder_painel()
+            if self.path == "/api/colheita":
+                return self.resposta_json(monitoramento)
             if self.path != "/api/irrigacao":
                 return super().do_GET()
             with irrigacao.lock:
                 estado = dict(irrigacao.estado)
             self.resposta_json(estado)
 
+        def comandar_plantio(self):
+            if self.headers.get("Sec-Fetch-Site") == "cross-site":
+                return self.send_error(HTTPStatus.FORBIDDEN)
+            try:
+                tamanho = int(self.headers.get("Content-Length", "0"))
+                if not 0 < tamanho <= 1024:
+                    raise ValueError("Envie uma solicitação válida.")
+                campos = parse_qs(self.rfile.read(tamanho).decode(), max_num_fields=2)
+                if set(campos) != {"acao", "versao"}:
+                    raise ValueError("Informe a ação e a versão do plantio.")
+                acao, = campos["acao"]
+                versao, = campos["versao"]
+                if not versao.isascii() or not versao.isdecimal():
+                    raise ValueError("Versão inválida. Atualize o painel.")
+                plantio.comandar(acao, int(versao))
+            except ValueError as erro:
+                return self.responder_painel(str(erro))
+            self.send_response(HTTPStatus.SEE_OTHER)
+            self.send_header("Location", "/painel#plantio")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        def comandar_estoque(self):
+            if self.headers.get("Sec-Fetch-Site") == "cross-site":
+                return self.send_error(HTTPStatus.FORBIDDEN)
+            campos = None
+            try:
+                tamanho = int(self.headers.get("Content-Length", "0"))
+                if not 0 < tamanho <= 4096:
+                    raise ValueError("Envie um formulário válido.")
+                formulario = parse_qs(
+                    self.rfile.read(tamanho).decode("utf-8"), keep_blank_values=True, max_num_fields=7,
+                )
+                esperados = {"tipo", "insumo", "quantidade", "operador", "referencia", "lote", "chave"}
+                if set(formulario) != esperados or any(len(v) != 1 for v in formulario.values()):
+                    raise ValueError("Revise os campos da movimentação.")
+                campos = {nome: valores[0] for nome, valores in formulario.items()}
+                estoque.registrar(**campos)
+            except ValueError as erro:
+                return self.responder_estoque(str(erro), campos)
+            self.send_response(HTTPStatus.SEE_OTHER)
+            self.send_header("Location", "/estoque")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
         def do_POST(self):
+            if self.path == "/estoque":
+                return self.comandar_estoque()
+            if self.path == "/painel/plantio":
+                return self.comandar_plantio()
+
             if self.path != "/api/irrigacao":
                 return self.send_error(HTTPStatus.NOT_FOUND)
             try:

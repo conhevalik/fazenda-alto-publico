@@ -10,7 +10,10 @@ export function iniciarPainelIrrigacao() {
   const resumo = painel.querySelector('#atuadores');
   const modoDemo = new URLSearchParams(location.search).has('demo');
   const demo = modoDemo ? criarDemonstracaoIrrigacao() : null;
-  if (demo) painel.querySelector('#irrigacao-titulo').textContent = 'Irrigação · demonstração';
+  if (demo) {
+    painel.querySelector('#irrigacao-titulo').textContent = 'Irrigação · demonstração';
+    document.querySelector('.atalho-monitoramento')?.remove();
+  }
   let estado = null;
   let erroComando = '';
 
