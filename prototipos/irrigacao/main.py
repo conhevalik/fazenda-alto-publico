@@ -2,6 +2,7 @@ from machine import ADC, PWM, Pin
 from time import sleep_ms, ticks_add, ticks_diff, ticks_ms
 
 # Parâmetros de demonstração. As porcentagens representam os potenciômetros.
+# teste
 SOLO_SECO = 30
 SOLO_UMIDO = 40
 NIVEL_MINIMO = 20
