@@ -2,6 +2,7 @@
 import csv
 import io
 import json
+import os
 from decimal import Decimal
 from urllib.request import urlopen
 
@@ -17,7 +18,8 @@ class RepositorioMaquete(RepositorioDemo):
 
     @staticmethod
     def _ler_local(rota):
-        with urlopen("http://127.0.0.1:8000" + rota, timeout=4) as resposta:
+        porta = int(os.environ.get("FAZENDA_MAQUETE_PORT", "8000"))
+        with urlopen(f"http://127.0.0.1:{porta}" + rota, timeout=4) as resposta:
             return resposta.read()
 
     def estoque(self):
