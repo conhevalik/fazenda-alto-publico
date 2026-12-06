@@ -1,4 +1,5 @@
 """HTML gerado no servidor; não depende de JavaScript."""
+from datetime import datetime
 from html import escape
 
 ESTILO = """
@@ -25,17 +26,19 @@ def texto(valor):
 
 
 def numero(valor):
-    return format(valor, "f").replace(".", ",")
+    decimal = format(valor, "f")
+    return (decimal.rstrip("0").rstrip(".") if "." in decimal else decimal).replace(".", ",")
 
 
-def pagina(titulo, conteudo, modo):
+def pagina(titulo, conteudo, modo, *, link_estoque="#estoque"):
+    link_estoque = texto(link_estoque)
     return (
         '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
         f'<title>{texto(titulo)} | Fazenda Alto</title>'
         f'<style>{ESTILO}</style></head><body><header><div class="wrap">'
         '<div class="tag">Fazenda Alto • Gestão</div><h1>Central da fazenda</h1>'
-        f'<p>{texto(modo)}</p><nav aria-label="Áreas"><a href="#estoque">Estoque</a>'
+        f'<p>{texto(modo)}</p><nav aria-label="Áreas"><a href="{link_estoque}">Estoque</a>'
         '<a href="#talhoes">Talhões e ciclos</a><a href="#safra">Próxima safra</a><a href="#colheita">Colheita</a>'
         '</nav></div></header><main>' + conteudo + '</main></body></html>'
     )
@@ -95,12 +98,16 @@ def secao_talhoes(historico, token, *, temporario):
         + "".join(cards) + '</section>')
 
 
-def painel(itens, safra, modo, *, token, editavel, historico, temporario, colheita=None, erro=None):
-    avisos = sum(i.baixo for i in itens)
+def painel(itens, safra, modo, *, token, editavel, historico, temporario, colheita=None,
+           via_api=False, erro=None):
+    disponivel = itens is not None
+    itens = itens or []
+    total = len(itens) if disponivel else "—"
+    avisos = sum(i.baixo for i in itens) if disponivel else "—"
     area = sum(t.area_ha for t, _ in safra)
     resumo = (
         '<section class="grid" aria-label="Resumo">'
-        f'<div class="card"><small>Insumos</small><strong>{len(itens)}</strong></div>'
+        f'<div class="card"><small>Insumos</small><strong>{total}</strong></div>'
         f'<div class="card"><small>Estoque no mínimo ou abaixo</small><strong>{avisos}</strong></div>'
         f'<div class="card"><small>Área cadastrada</small><strong>{numero(area)} ha</strong></div>'
         '</section>'
@@ -120,11 +127,23 @@ def painel(itens, safra, modo, *, token, editavel, historico, temporario, colhei
         '<label>Quantidade<input name="quantidade" inputmode="decimal" required maxlength="20"></label>'
         '<button>Registrar</button></form>' if editavel and itens else
         '<p class="muted">Modo de teste: registre os movimentos na maquete para vê-los aqui.</p>')
+    consulta = ""
+    if via_api:
+        hora = datetime.now().astimezone().strftime("%H:%M:%S")
+        confirmacao = f" Última consulta: {hora}." if disponivel else ""
+        consulta = ('<p class="muted">Fonte do estoque: API REST · GET /estoque. '
+                    '<a href="/estoque/atualizar">Atualizar estoque</a>.'
+                    f'{confirmacao}</p>')
     estoque = (
         '<section id="estoque"><h2>Estoque de insumos</h2><div class="panel">'
-        '<div class="scroll"><table><thead><tr><th>Insumo</th><th>Saldo</th>'
-        '<th>Mínimo</th><th>Situação</th></tr></thead>'
-        f'<tbody>{linhas}</tbody></table></div>{formulario}</div></section>')
+        + consulta
+        + ('<div class="scroll"><table><thead><tr><th>Insumo</th><th>Saldo</th>'
+           '<th>Mínimo</th><th>Situação</th></tr></thead>'
+           f'<tbody>{linhas or "<tr><td colspan=4>Nenhum insumo cadastrado.</td></tr>"}</tbody>'
+           f'</table></div>{formulario}' if disponivel else
+           '<p role="alert" class="erro">API de estoque indisponível. '
+           'Verifique se ela está rodando no modo maquete e atualize a página.</p>')
+        + '</div></section>')
     nomes = {t.codigo: t.nome for t, _ in historico}
     cards = []
     for talhao, opcoes_safra in safra:
@@ -152,4 +171,5 @@ def painel(itens, safra, modo, *, token, editavel, historico, temporario, colhei
     links = ('<footer><a href="/bi/estoque.csv">CSV de estoque</a>'
              '<a href="/bi/safra.csv">CSV da próxima safra</a></footer>')
     return pagina("Visão geral", mensagem + resumo + secao_talhoes(
-        historico, token, temporario=temporario) + estoque + safras + col + links, modo)
+        historico, token, temporario=temporario) + estoque + safras + col + links, modo,
+        link_estoque="/estoque/atualizar" if via_api else "#estoque")

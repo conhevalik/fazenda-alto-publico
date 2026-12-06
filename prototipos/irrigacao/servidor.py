@@ -318,9 +318,10 @@ def servir():
             if self.path != "/api/irrigacao" or int(code) >= 400:
                 super().log_request(code, size)
 
-    with ThreadingHTTPServer(("127.0.0.1", 8000), Handler) as servidor:
+    porta = int(os.environ.get("FAZENDA_MAQUETE_PORT", "8000"))
+    with ThreadingHTTPServer(("127.0.0.1", porta), Handler) as servidor:
         Thread(target=irrigacao.executar, daemon=True).start()
-        print("Fazenda Alto: http://127.0.0.1:8000/", flush=True)
+        print(f"Fazenda Alto: http://127.0.0.1:{porta}/", flush=True)
         servidor.serve_forever()
 
 

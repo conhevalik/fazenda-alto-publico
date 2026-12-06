@@ -6,6 +6,7 @@ import secrets
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs
 
+from .cliente_estoque import ClienteEstoque, EstoqueIndisponivel
 from .dominio import PlanejadorSafra
 from .interface import pagina, painel
 from .maquete import RepositorioMaquete
@@ -18,7 +19,7 @@ def csv_bytes(cabecalho, linhas):
     return saida.getvalue().encode("utf-8-sig")
 
 
-def criar_app(repo, modo):
+def criar_app(repo, modo, *, porta_api_estoque=8002):
     rotulos = {
         "demo": "Demonstração local • dados fictícios em memória",
         "mysql": "Ambiente local MySQL • não é uma instalação para clientes",
@@ -26,6 +27,7 @@ def criar_app(repo, modo):
     }
     token = secrets.token_urlsafe(32)
     planejador = PlanejadorSafra()
+    fonte_estoque = ClienteEstoque(porta_api_estoque) if modo == "maquete" else repo
     formularios = {
         "/estoque": (("codigo", "tipo", "quantidade"), repo.movimentar, "#estoque"),
         "/talhoes": (("nome", "area"), repo.cadastrar_talhao, "#talhoes"),
@@ -47,7 +49,7 @@ def criar_app(repo, modo):
             self.wfile.write(corpo)
 
         def falha_dados(self):
-            mensagem = ("Confira se o servidor da maquete está rodando na porta 8000."
+            mensagem = ("Confira se o servidor da maquete está rodando."
                         if modo == "maquete" else "Confira as configurações do banco local.")
             self.enviar(pagina("Dados indisponíveis", "<h2>Dados indisponíveis</h2><p>"
                                + mensagem + "</p>", rotulos[modo]), "text/html", 503)
@@ -57,7 +59,10 @@ def criar_app(repo, modo):
 
         def home(self, status=200, erro=None):
             try:
-                itens = repo.estoque()
+                try:
+                    itens = fonte_estoque.estoque()
+                except EstoqueIndisponivel:
+                    itens = None
                 safra = self.retrato_safra()
                 historico = repo.historico_safras()
                 colheita = repo.colheita() if modo == "maquete" else None
@@ -67,9 +72,17 @@ def criar_app(repo, modo):
             self.enviar(painel(itens, safra, rotulos[modo], token=token,
                               editavel=modo != "maquete", colheita=colheita,
                               historico=historico, temporario=modo != "mysql",
-                              erro=erro), "text/html", status)
+                              via_api=modo == "maquete", erro=erro), "text/html", status)
 
         def do_GET(self):
+            if self.path == "/estoque/atualizar" and modo == "maquete":
+                # Um fragmento sozinho só rola a página; esta rota refaz a navegação.
+                self.send_response(303)
+                self.send_header("Location", "/#estoque")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
             if self.path == "/":
                 return self.home()
             if self.path not in {"/bi/estoque.csv", "/bi/safra.csv"}:
@@ -78,13 +91,15 @@ def criar_app(repo, modo):
                 if self.path == "/bi/estoque.csv":
                     dados = csv_bytes(("codigo", "nome", "unidade", "saldo", "minimo", "repor"),
                                       [(i.codigo, i.nome, i.unidade, i.saldo, i.minimo, int(i.baixo))
-                                       for i in repo.estoque()])
+                                       for i in fonte_estoque.estoque()])
                 else:
                     dados = csv_bytes(("talhao", "area_ha", "cultura_atual",
                                        "opcao", "estado", "motivos"),
                                       [(t.codigo, t.area_ha, t.cultura_atual, a.candidato.cultura,
                                         a.estado, "; ".join(a.motivos))
                                        for t, opcoes in self.retrato_safra() for a in opcoes])
+            except EstoqueIndisponivel:
+                return self.enviar("API de estoque indisponível.", "text/plain", 503)
             except Exception as exc:
                 self.log_error("Falha de exportação: %s", type(exc).__name__)
                 return self.falha_dados()
@@ -128,10 +143,13 @@ def main():
     cli = argparse.ArgumentParser(description="App local de gestão da Fazenda Alto")
     cli.add_argument("--modo", choices=("demo", "mysql", "maquete"), default="demo")
     cli.add_argument("--porta", type=int, default=8001)
+    cli.add_argument("--porta-api-estoque", type=int, default=8002,
+                     help="Porta da API de estoque local usada no modo maquete")
     args = cli.parse_args()
     repo = {"demo": RepositorioDemo, "mysql": RepositorioMySQL.do_ambiente,
             "maquete": RepositorioMaquete}[args.modo]()
-    with ThreadingHTTPServer(("127.0.0.1", args.porta), criar_app(repo, args.modo)) as servidor:
+    handler = criar_app(repo, args.modo, porta_api_estoque=args.porta_api_estoque)
+    with ThreadingHTTPServer(("127.0.0.1", args.porta), handler) as servidor:
         print(f"Fazenda Alto: http://127.0.0.1:{args.porta}/ ({args.modo})", flush=True)
         servidor.serve_forever()
 
