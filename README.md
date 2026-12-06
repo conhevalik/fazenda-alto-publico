@@ -10,6 +10,24 @@ A transformação parte de uma propriedade fictícia na região de Botucatu, SP.
 
 **Como vamos medir o impacto.** Os cenários simulados serão comparados com a situação inicial usando indicadores como consumo de água e insumos por hectare, custo operacional por hectare e produtividade por talhão. Esses ganhos são metas do projeto.
 
+## API REST de estoque
+
+A API em **Python e FastAPI** expõe `GET /estoque`: lista insumos, saldos, mínimos e alertas sem alterar o estoque. A animação mostra uma resposta real do modo demo, com dados fictícios.
+
+![Demonstração: Swagger UI, GET /estoque e resposta HTTP 200 com alerta de reposição](docs/api-estoque-demo.gif)
+
+**Para reproduzir no Linux/macOS**, na raiz do repositório:
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -r gestao/requirements-api.txt
+.venv/bin/python -m gestao.api --modo demo
+```
+
+Abra [Swagger UI](http://127.0.0.1:8002/docs) e use **GET /estoque → Try it out → Execute**. O modo demo não precisa de banco de dados ou credenciais. A animação pode ser vista sem instalar nada; o servidor Python roda localmente, não no GitHub Pages.
+
+A API usa o mesmo contrato de leitura com dados de demonstração, **MySQL** ou **maquete**. Veja [como executar os outros modos e os testes](gestao/README.md#api-de-estoque-primeira-etapa) e o [código da rota](gestao/api.py).
+
 ## O que já pode ser testado
 
 A maquete inclui três talhões, sede, galpão, estrada, reservatório e vegetação. É possível girar e aproximar a câmera e visitar cada área pelo menu lateral. A luz, as nuvens e a chuva mudam ao longo de um ciclo fictício de cinco dias. A primeira chuva começa por volta de 50 segundos após abrir a cena.

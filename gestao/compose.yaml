@@ -1,0 +1,18 @@
+# Ambiente local de demonstração. Não compartilhe nem exponha a porta.
+services:
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: fazenda_app
+      MYSQL_USER: fazenda_app
+      MYSQL_PASSWORD: ${FAZENDA_DB_PASSWORD:?defina FAZENDA_DB_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${FAZENDA_DB_ROOT_PASSWORD:?defina FAZENDA_DB_ROOT_PASSWORD}
+    ports:
+      - "127.0.0.1:3307:3306"
+    volumes:
+      - dados:/var/lib/mysql
+      - ./sql/01-schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./sql/02-demo.sql:/docker-entrypoint-initdb.d/02-demo.sql:ro
+      - ./sql/03-ciclos.sql:/docker-entrypoint-initdb.d/03-ciclos.sql:ro
+volumes:
+  dados:

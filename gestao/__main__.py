@@ -1,0 +1,140 @@
+"""Servidor local de demonstração: python3 -m gestao --modo maquete."""
+import argparse
+import csv
+import io
+import secrets
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs
+
+from .dominio import PlanejadorSafra
+from .interface import pagina, painel
+from .maquete import RepositorioMaquete
+from .repositorios import RepositorioDemo, RepositorioMySQL
+
+
+def csv_bytes(cabecalho, linhas):
+    saida = io.StringIO(newline="")
+    csv.writer(saida).writerows([cabecalho, *linhas])
+    return saida.getvalue().encode("utf-8-sig")
+
+
+def criar_app(repo, modo):
+    rotulos = {
+        "demo": "Demonstração local • dados fictícios em memória",
+        "mysql": "Ambiente local MySQL • não é uma instalação para clientes",
+        "maquete": "Teste integrado com a maquete • dados simulados",
+    }
+    token = secrets.token_urlsafe(32)
+    planejador = PlanejadorSafra()
+    formularios = {
+        "/estoque": (("codigo", "tipo", "quantidade"), repo.movimentar, "#estoque"),
+        "/talhoes": (("nome", "area"), repo.cadastrar_talhao, "#talhoes"),
+        "/ciclos/abrir": (("codigo", "cultura", "plantio"), repo.abrir_ciclo, "#talhoes"),
+        "/ciclos/encerrar": (("codigo", "ciclo_id", "encerramento"), repo.encerrar_ciclo, "#talhoes"),
+    }
+
+    class App(BaseHTTPRequestHandler):
+        def enviar(self, corpo, tipo, status=200, nome=None):
+            if isinstance(corpo, str):
+                corpo = corpo.encode("utf-8")
+            self.send_response(status)
+            self.send_header("Content-Type", tipo + "; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(corpo)))
+            if nome:
+                self.send_header("Content-Disposition", f'attachment; filename="{nome}"')
+            self.end_headers()
+            self.wfile.write(corpo)
+
+        def falha_dados(self):
+            mensagem = ("Confira se o servidor da maquete está rodando na porta 8000."
+                        if modo == "maquete" else "Confira as configurações do banco local.")
+            self.enviar(pagina("Dados indisponíveis", "<h2>Dados indisponíveis</h2><p>"
+                               + mensagem + "</p>", rotulos[modo]), "text/html", 503)
+
+        def retrato_safra(self):
+            return [(t, [planejador.avaliar(t, c) for c in cs]) for t, cs in repo.safra()]
+
+        def home(self, status=200, erro=None):
+            try:
+                itens = repo.estoque()
+                safra = self.retrato_safra()
+                historico = repo.historico_safras()
+                colheita = repo.colheita() if modo == "maquete" else None
+            except Exception as exc:
+                self.log_error("Falha de dados: %s", type(exc).__name__)
+                return self.falha_dados()
+            self.enviar(painel(itens, safra, rotulos[modo], token=token,
+                              editavel=modo != "maquete", colheita=colheita,
+                              historico=historico, temporario=modo != "mysql",
+                              erro=erro), "text/html", status)
+
+        def do_GET(self):
+            if self.path == "/":
+                return self.home()
+            if self.path not in {"/bi/estoque.csv", "/bi/safra.csv"}:
+                return self.send_error(404)
+            try:
+                if self.path == "/bi/estoque.csv":
+                    dados = csv_bytes(("codigo", "nome", "unidade", "saldo", "minimo", "repor"),
+                                      [(i.codigo, i.nome, i.unidade, i.saldo, i.minimo, int(i.baixo))
+                                       for i in repo.estoque()])
+                else:
+                    dados = csv_bytes(("talhao", "area_ha", "cultura_atual",
+                                       "opcao", "estado", "motivos"),
+                                      [(t.codigo, t.area_ha, t.cultura_atual, a.candidato.cultura,
+                                        a.estado, "; ".join(a.motivos))
+                                       for t, opcoes in self.retrato_safra() for a in opcoes])
+            except Exception as exc:
+                self.log_error("Falha de exportação: %s", type(exc).__name__)
+                return self.falha_dados()
+            self.enviar(dados, "text/csv", nome=self.path.rsplit("/", 1)[-1])
+
+        def do_POST(self):
+            if self.path not in formularios:
+                return self.send_error(404)
+            if modo == "maquete" and self.path == "/estoque":
+                return self.send_error(405)
+            chaves, executar, ancora = formularios[self.path]
+            if self.headers.get_content_type() != "application/x-www-form-urlencoded":
+                return self.send_error(415)
+            try:
+                tam = int(self.headers.get("Content-Length", 0))
+                if not 0 < tam <= 4096:
+                    raise ValueError("Solicitação inválida.")
+                campos = parse_qs(self.rfile.read(tam).decode(), keep_blank_values=True,
+                                   max_num_fields=1 + len(chaves), errors="strict")
+                if set(campos) != {"token", *chaves} or any(
+                    len(v) != 1 for v in campos.values()
+                ):
+                    raise ValueError("Preencha os campos do formulário.")
+                if not secrets.compare_digest(campos["token"][0].encode(), token.encode()):
+                    return self.send_error(403)
+                executar(*(campos[k][0] for k in chaves))
+            except ValueError as erro:
+                return self.home(400, str(erro))
+            except Exception as exc:
+                self.log_error("Falha ao salvar formulário: %s", type(exc).__name__)
+                return self.falha_dados()
+            self.send_response(303)
+            self.send_header("Location", "/" + ancora)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+    return App
+
+
+def main():
+    cli = argparse.ArgumentParser(description="App local de gestão da Fazenda Alto")
+    cli.add_argument("--modo", choices=("demo", "mysql", "maquete"), default="demo")
+    cli.add_argument("--porta", type=int, default=8001)
+    args = cli.parse_args()
+    repo = {"demo": RepositorioDemo, "mysql": RepositorioMySQL.do_ambiente,
+            "maquete": RepositorioMaquete}[args.modo]()
+    with ThreadingHTTPServer(("127.0.0.1", args.porta), criar_app(repo, args.modo)) as servidor:
+        print(f"Fazenda Alto: http://127.0.0.1:{args.porta}/ ({args.modo})", flush=True)
+        servidor.serve_forever()
+
+
+if __name__ == "__main__":
+    main()
