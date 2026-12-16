@@ -146,16 +146,19 @@ class RepositorioMySQL:
         finally:
             conexao.close()
 
-    def amostras_solo_simuladas(self):
-        """Lê apenas dados de demonstração para exportação."""
+    def amostras_solo_simuladas(self, talhao=None):
+        """Lê amostras de demonstração; sem talhão, retorna todas."""
+        filtro = " AND t.codigo = %s" if talhao is not None else ""
+        parametros = ("simulada", talhao) if talhao is not None else ("simulada",)
         with self._consulta() as cursor:
             cursor.execute(
                 "SELECT a.codigo_amostra, t.codigo, "
                 "COALESCE(t.nome, CONCAT('Talhão ', t.codigo)), a.coletada_em, "
                 "a.ph, a.longitude, a.latitude, a.origem "
                 "FROM analise_solo a JOIN talhao t ON t.codigo = a.talhao_id "
-                "WHERE a.origem = %s ORDER BY t.codigo, a.codigo_amostra",
-                ("simulada",),
+                "WHERE a.origem = %s"
+                + filtro + " ORDER BY t.codigo, a.codigo_amostra",
+                parametros,
             )
             return cursor.fetchall()
 

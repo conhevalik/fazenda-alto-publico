@@ -196,6 +196,11 @@ faltam. Nunca substitui a validação de um responsável técnico.
 
 ## Análises de solo no QGIS (dados fictícios)
 
+Na Central em modo MySQL, abra a seção **pH do solo** e selecione
+**Todos**, **Talhão A**, **Talhão B** ou **Talhão C**, depois clique em **Filtrar**.
+O filtro só afeta a tabela de pH: ele consulta o banco sem editar amostras e
+não altera a exportação para o QGIS.
+
 A tabela `analise_solo` guarda código da amostra, talhão, data, pH e coordenadas
 WGS 84 (EPSG:4326). A migração só adiciona essa tabela. Em um volume Docker
 já existente, aplique a migração manualmente: o Docker só executa os scripts
