@@ -100,3 +100,5 @@ Os relatórios são exercícios com dados fictícios. A avaliação visual usa a
 - **Reproduzir:** siga o [guia do app e da exportação de solo](gestao/README.md). Com a central em modo MySQL, abra [a seção de pH](http://127.0.0.1:8001/#solo) no computador que roda o app. O GitHub Pages continua servindo só a demonstração 3D.
 
 Os valores e limites dos talhões são fictícios e servem apenas para demonstração.
+
+[Abrir o mapa de pH em PDF](relatorios/mapa-ph-solo-botucatu.pdf) • Mapa estático de demonstração; imagem de fundo com créditos no rodapé.
