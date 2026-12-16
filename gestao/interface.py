@@ -127,6 +127,7 @@ def painel(
     temporario,
     colheita=None,
     amostras_solo=None,
+    talhao_solo=None,
     via_api=False,
     erro=None,
 ):
@@ -228,16 +229,29 @@ def painel(
         col = "<p>O cenário de colheita aparece quando o app está no modo maquete.</p>"
     col = f'<section id="colheita" class="panel"><h2>Colheita de teste</h2>{col}</section>'
     solo = ""
-    if linhas_solo:
+    if amostras_solo is not None:
+        opcoes = "".join(
+            f'<option value="{codigo}"{" selected" if (talhao_solo or "") == codigo else ""}>'
+            f"{rotulo}</option>"
+            for codigo, rotulo in (("", "Todos"), ("A", "Talhão A"),
+                                   ("B", "Talhão B"), ("C", "Talhão C"))
+        )
         linhas_html = "".join(
             f"<tr><td>{texto(codigo)}</td><td>{ph}</td></tr>"
             for codigo, ph in linhas_solo
         )
+        resultados = (
+            "<table><thead><tr><th>Talhão</th><th>pH</th></tr></thead>"
+            f"<tbody>{linhas_html}</tbody></table>"
+            if linhas_solo else "<p>Nenhuma amostra simulada para esta seleção.</p>"
+        )
         solo = (
             '<section id="solo" class="panel"><h2>pH do solo</h2>'
             "<p>Amostras simuladas</p>"
-            "<table><thead><tr><th>Talhão</th><th>pH</th></tr></thead>"
-            f"<tbody>{linhas_html}</tbody></table></section>"
+            '<form method="get" action="/#solo"><label>Filtrar por talhão'
+            f'<select name="talhao_solo">{opcoes}</select></label>'
+            '<button type="submit">Filtrar</button></form>'
+            f"{resultados}</section>"
         )
     mensagem = f'<p role="alert" class="erro">{texto(erro)}</p>' if erro else ""
     links = (

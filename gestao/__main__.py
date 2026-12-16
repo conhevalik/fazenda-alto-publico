@@ -57,7 +57,7 @@ def criar_app(repo, modo, *, porta_api_estoque=8002):
         def retrato_safra(self):
             return [(t, [planejador.avaliar(t, c) for c in cs]) for t, cs in repo.safra()]
 
-        def home(self, status=200, erro=None):
+        def home(self, status=200, erro=None, talhao_solo=None):
             try:
                 try:
                     itens = fonte_estoque.estoque()
@@ -65,7 +65,8 @@ def criar_app(repo, modo, *, porta_api_estoque=8002):
                     itens = None
                 safra = self.retrato_safra()
                 historico = repo.historico_safras()
-                amostras_solo = repo.amostras_solo_simuladas() if modo == "mysql" else []
+                amostras_solo = (repo.amostras_solo_simuladas(talhao_solo)
+                                 if modo == "mysql" else None)
                 colheita = repo.colheita() if modo == "maquete" else None
             except Exception as exc:
                 self.log_error("Falha de dados: %s", type(exc).__name__)
@@ -73,7 +74,9 @@ def criar_app(repo, modo, *, porta_api_estoque=8002):
             self.enviar(painel(itens, safra, rotulos[modo], token=token,
                               editavel=modo != "maquete", colheita=colheita,
                               historico=historico, temporario=modo != "mysql",
-                              via_api=modo == "maquete", erro=erro, amostras_solo=amostras_solo), "text/html", status)
+                              via_api=modo == "maquete", erro=erro,
+                              amostras_solo=amostras_solo, talhao_solo=talhao_solo),
+                        "text/html", status)
 
         def do_GET(self):
             if self.path == "/estoque/atualizar" and modo == "maquete":
@@ -84,6 +87,16 @@ def criar_app(repo, modo, *, porta_api_estoque=8002):
                 self.send_header("Content-Length", "0")
                 self.end_headers()
                 return
+            caminho, _, consulta = self.path.partition("?")
+            if caminho == "/" and modo == "mysql":
+                try:
+                    escolhas = parse_qs(consulta, keep_blank_values=True,
+                                        max_num_fields=8).get("talhao_solo", [""])
+                except ValueError:
+                    escolhas = []
+                if len(escolhas) != 1 or escolhas[0] not in {"", "A", "B", "C"}:
+                    return self.enviar("Escolha Todos, A, B ou C.", "text/plain", 400)
+                return self.home(talhao_solo=escolhas[0] or None)
             if self.path == "/":
                 return self.home()
             if self.path not in {"/bi/estoque.csv", "/bi/safra.csv"}:
