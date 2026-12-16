@@ -146,6 +146,19 @@ class RepositorioMySQL:
         finally:
             conexao.close()
 
+    def amostras_solo_simuladas(self):
+        """Lê apenas dados de demonstração para exportação."""
+        with self._consulta() as cursor:
+            cursor.execute(
+                "SELECT a.codigo_amostra, t.codigo, "
+                "COALESCE(t.nome, CONCAT('Talhão ', t.codigo)), a.coletada_em, "
+                "a.ph, a.longitude, a.latitude, a.origem "
+                "FROM analise_solo a JOIN talhao t ON t.codigo = a.talhao_id "
+                "WHERE a.origem = %s ORDER BY t.codigo, a.codigo_amostra",
+                ("simulada",),
+            )
+            return cursor.fetchall()
+
     def cadastrar_talhao(self, nome, area):
         nome, area = nome_valido(nome, "o nome do talhão"), area_valida(area)
         codigo = secrets.token_hex(12)

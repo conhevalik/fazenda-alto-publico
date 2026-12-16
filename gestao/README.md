@@ -20,14 +20,30 @@ separado de teste, depois rode o app:
 ```bash
 export FAZENDA_ALTO_ESTOQUE_DB="$(mktemp -d)/maquete.sqlite3"
 python3 -m prototipos.irrigacao.servidor
-# Em outro terminal:
+# Em outro terminal, com gestao/requirements-api.txt já instalado:
+.venv/bin/python -m gestao.api --modo maquete
+# Em um terceiro terminal:
 python3 -m gestao --modo maquete
 ```
 
 Abra o painel da maquete em http://127.0.0.1:8000/painel e a central do app
 em http://127.0.0.1:8001. Faça uma movimentação na maquete e recarregue a
-central. O app lê o estoque do CSV emitido pela maquete e a colheita pela
-API local. No cenário inicial, a colheita de referência entrega 32.072 kg
+central. Para testar o alerta em uma base nova, registre **Saída para uso**
+de **210 L de Diesel** no [estoque da maquete](http://127.0.0.1:8000/estoque),
+preencha um operador e motivo fictícios e clique em **Atualizar estoque**
+na central. O saldo muda de **350 L (Regular)** para **140 L (Repor)**,
+com mínimo de 150 L.
+
+A central chama `GET /estoque` a cada atualização ou exportação do CSV.
+O cliente HTTP em `gestao/cliente_estoque.py` interpreta o JSON e repassa
+o alerta à tela sem recalculá-lo. Por trás da API, `RepositorioMaquete`
+lê o CSV da maquete; a central consulta a colheita separadamente.
+Se a API cair, os cartões não mostram zero: a central avisa que o estoque
+está indisponível e preserva as outras seções. Nos modos demo e MySQL
+da central, o estoque continua ligado ao repositório que recebe os movimentos.
+Para portas alternativas, defina `FAZENDA_MAQUETE_PORT` com o mesmo valor
+nos três processos e informe `--porta-api-estoque` na central se mudar a
+porta da API. No cenário inicial, a colheita de referência entrega 32.072 kg
 ao armazém. O app não movimenta esse estoque nem controla a maquete.
 Os formulários de talhão e ciclo ficam disponíveis para ensaio em memória
 e não alteram a maquete nem o MySQL. O registro dos ciclos é manual:
@@ -93,7 +109,9 @@ flowchart LR
   HTTP --> Ciclos["ciclos.py · datas, área e histórico"]
   HTTP --> Demo["RepositorioDemo · memória"]
   HTTP --> Banco["RepositorioMySQL · SELECT e transações"]
-  HTTP --> Bancada["RepositorioMaquete · leituras da maquete / cadastros em memória"]
+  HTTP --> Cliente["ClienteEstoque · GET /estoque no modo maquete"]
+  Cliente --> API["FastAPI · retorna JSON com saldo e alerta"]
+  API --> Bancada["RepositorioMaquete · lê estoque da maquete"]
   Bancada --> Sim["Simulador local · estoque e colheita"]
   Banco --> SQL["MySQL · tabelas e views"]
   SQL --> BI["Power BI · origem a conectar"]
@@ -175,3 +193,29 @@ fazendas, edição de cadastros, trilha de auditoria por operador e publicação
 do relatório. O fluxo de safra pede janela,
 disponibilidade hídrica, rotação e revisão do solo e indica quais evidências
 faltam. Nunca substitui a validação de um responsável técnico.
+
+## Análises de solo no QGIS (dados fictícios)
+
+A tabela `analise_solo` guarda código da amostra, talhão, data, pH e coordenadas
+WGS 84 (EPSG:4326). A migração só adiciona essa tabela. Em um volume Docker
+já existente, aplique a migração manualmente: o Docker só executa os scripts
+de inicialização quando cria o banco pela primeira vez.
+
+Na raiz do projeto, com o MySQL da Fazenda iniciado e o conector Python instalado:
+
+```bash
+arq="$HOME/.config/fazenda-alto/mysql.env"
+set -a
+. "$arq"
+set +a
+mysql -h 127.0.0.1 -P 3307 -u fazenda_app -p fazenda_app < gestao/sql/04-analises-solo.sql
+# Opcional: somente no banco de DEMONSTRAÇÃO.
+mysql -h 127.0.0.1 -P 3307 -u fazenda_app -p fazenda_app < gestao/sql/05-analises-solo-demo.sql
+.venv/bin/python -m gestao.exportar_solo "$HOME/Documentos/mapas"
+```
+
+Arraste `analises_solo_demo.geojson` para o QGIS, marque a camada e use
+**Aproximar para a camada**. Para testar o CSV pelo importador de texto
+delimitado, escolha vírgula, X = longitude, Y = latitude e SRC EPSG:4326.
+Cada ponto representa uma amostra; os limites dos talhões não fazem parte
+desta exportação. O campo `origem` identifica as amostras simuladas.

@@ -92,3 +92,11 @@ Os relatórios são exercícios com dados fictícios. A avaliação visual usa a
 | [Laudo laboratorial](relatorios/laudo-solo-simulado.png) | Fertilidade simulada na camada de 0 a 20 cm, com pH, nutrientes e saturação por bases. |
 | [Plano de manejo](relatorios/relatorio-manejo-solo.png) | Diagnóstico, ações e verificação por talhão. A prioridade simulada é C, depois B, depois A. |
 | [Plano da safra simulada 2026/27](relatorios/relatorio-safra-simulada-2026-2027.png) | Milho no talhão A, investigação da compactação no B e laudo de subsolo e recuperação no C. |
+
+## Atualização de 15/12/2026: pH do solo na central de gestão
+
+- **Painel de gestão:** a seção **pH do solo** consulta, por Python, as amostras simuladas do MySQL no modo `mysql`. Os números não ficam fixos no HTML. Uma alteração confirmada no banco aparece ao recarregar a página.
+- **QGIS:** o exportador do projeto lê as amostras e gera CSV e GeoJSON. No QGIS, o código do talhão liga cada amostra ao seu polígono. Foram montados três talhões simulados em Botucatu (SP), com cores por faixa de pH, legenda e um mapa em PDF. O QGIS lê uma cópia exportada, não uma conexão ao MySQL: para refletir mudanças, exporte novamente e recarregue a camada.
+- **Reproduzir:** siga o [guia do app e da exportação de solo](gestao/README.md). Com a central em modo MySQL, abra [a seção de pH](http://127.0.0.1:8001/#solo) no computador que roda o app. O GitHub Pages continua servindo só a demonstração 3D.
+
+Os valores e limites dos talhões são fictícios e servem apenas para demonstração.
